@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lab Results Study Prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE clinical and calm: a patient-facing health tool, plus a tidy research console
+   IDEA a lab report reissued as readable result cards, next to the portal printout it replaces
+   PICTURE the live dashboard itself: result cards with range bars, status labels and sources
+   COLOUR the team's proposal palette: warm paper ground, navy ink, teal for in range, rust for outside range
+   TYPE Public Sans throughout; Arial in the portal table to mimic real portals
+   LAYOUT home: intro left, live card right; session: interface left, response sheet right; phone: stacked */
+:root{color-scheme:light dark;--bg:light-dark(#f7f3ea,#11151d);--paper:light-dark(#fff,#1a2030);--ink:light-dark(#1b2a4a,#e8ecf4);--mut:light-dark(#566079,#9ea8bc);--line:light-dark(#e2dac9,#2d3547);--teal:light-dark(#0a7375,#5cc8c6);--tealS:light-dark(#dcefee,#123638);--out:light-dark(#a8401a,#ff9d70);--outS:light-dark(#fbe7dd,#3b2319);--crit:light-dark(#a3201a,#ff7169);--critS:light-dark(#fde1df,#40191a);--navy:#1b2a4a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Public Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,h4{line-height:1.15;margin:0;letter-spacing:-.01em}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:var(--teal)}
+:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--navy);color:#fff;padding:10px max(4vw,16px);display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.top b{font-weight:700}
+.top nav{display:flex;gap:6px;flex-wrap:wrap}
+.top nav button{background:transparent;border:1px solid #ffffff44;color:#fff;border-radius:8px;padding:6px 12px;min-height:36px}
+.top nav button[aria-current=page]{background:#fff;color:var(--navy)}
+main{padding:clamp(18px,3vw,40px) max(4vw,16px) 60px;max-width:1320px;margin:0 auto}
+.btn{border:1px solid var(--line);background:var(--paper);border-radius:10px;padding:10px 16px;min-height:44px;font-weight:600}
+.btn.pri{background:var(--teal);border-color:var(--teal);color:light-dark(#fff,#0b1a1b)}
+.btn.sm{min-height:36px;padding:6px 12px;font-weight:500}
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:clamp(16px,2.4vw,28px)}
+.mut{color:var(--mut)}
+.small{font-size:14px}
+.note{font-size:14px;color:var(--mut);margin:.4em 0 0}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--paper)}
+.seg button{border:0;background:transparent;padding:8px 14px;min-height:40px;font-size:15px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:600}
+</style>
+<header class="top">
+  <div><b>Understanding Medical Lab Results</b> <span style="opacity:.75">· CS545 Group 3 study prototype</span></div>
+  <nav id="nav" aria-label="Sections">
+    <button data-act="go" data-v="home">Home</button>
+    <button data-act="go" data-v="demo">Demo</button>
+    <button data-act="go" data-v="setup">New session</button>
+    <button data-act="go" data-v="sessions">Results</button>
+  </nav>
+</header>
+
+<style>
+.home{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(20px,4vw,56px);align-items:start}
+.home h1{font-size:clamp(32px,4.4vw,48px);line-height:1.05;letter-spacing:-.02em;text-wrap:balance;margin-bottom:.4em}
+.home .lead{font-size:17px;max-width:34em}
+.steps{margin:1.2em 0;padding-left:1.2em}
+.steps li{margin:.3em 0}
+.acts{display:flex;gap:10px;flex-wrap:wrap;margin:1.2em 0 .6em}
+.store{display:inline-flex;gap:8px;align-items:center;font-size:14px;color:var(--mut)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--mut);flex:none}
+.dot.ok{background:var(--teal)}.dot.warn{background:var(--out)}
+@media(max-width:820px){.home{grid-template-columns:minmax(0,1fr)}}
+</style>
+<main id="app" aria-live="polite"></main>
+
+<style>
+/* dashboard */
+.dash{display:grid;gap:14px}
+.dhead{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;align-items:end}
+.dhead h2{font-size:28px}
+.sum{display:flex;gap:10px;align-items:center;background:var(--outS);color:var(--ink);border-radius:12px;padding:12px 16px;margin:0;font-weight:600}
+.sum svg{color:var(--out);flex:none}
+.grp{font-size:15px;font-weight:700;color:var(--mut);margin:8px 0 -2px}
+.cards{display:grid;gap:14px}
+.card{background:var(--paper);border:1px solid var(--line);border-left:6px solid var(--teal);border-radius:14px;padding:18px 20px;display:grid;gap:12px}
+.card.st-high,.card.st-low{border-left-color:var(--out)}
+.card.st-crit{border-left-color:var(--crit);background:linear-gradient(var(--critS),var(--paper) 120px)}
+.ch{display:flex;justify-content:space-between;gap:12px;align-items:start;flex-wrap:wrap}
+.ch h3{font-size:20px}
+.tn{margin:2px 0 0;font-size:14px;color:var(--mut)}
+.val{font-size:15px;color:var(--mut);white-space:nowrap}
+.val b{font-size:30px;color:var(--ink);font-weight:800;letter-spacing:-.02em}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:700;border-radius:99px;padding:4px 12px 4px 8px;width:max-content}
+.pill.ok{background:var(--tealS);color:var(--teal)}
+.pill.high,.pill.low{background:var(--outS);color:var(--out)}
+.pill.none{background:var(--bg);color:var(--mut);border:1px solid var(--line)}
+.card.st-none{border-left-color:var(--mut)}
+.pill.crit{background:var(--critS);color:var(--crit)}
+.bar{position:relative;padding:26px 0 22px}
+.trk{position:relative;height:14px;border-radius:7px;background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--out) 22%,transparent) 0 6px,color-mix(in srgb,var(--out) 10%,transparent) 6px 12px)}
+.band{position:absolute;top:0;bottom:0;background:var(--tealS);border:2px solid var(--teal);border-radius:7px}
+.mk{position:absolute;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:var(--teal);border:3px solid var(--paper);box-shadow:0 0 0 2px var(--teal)}
+.mk.high,.mk.low{background:var(--out);box-shadow:0 0 0 2px var(--out);border-radius:4px;transform:rotate(45deg)}
+.mk.crit{background:var(--crit);box-shadow:0 0 0 2px var(--crit);border-radius:4px;transform:rotate(45deg)}
+.vt{position:absolute;top:0;font-size:14px;font-weight:700;white-space:nowrap}
+.tk{position:absolute;bottom:0;font-size:13px;color:var(--mut);white-space:nowrap}
+.rng{margin:-6px 0 0;font-size:14px;color:var(--mut)}
+.norange{margin:0;padding:10px 12px;border:1px dashed var(--line);border-radius:10px;font-size:15px;color:var(--mut)}
+.ex h4{font-size:15px;margin:0 0 2px}
+.ex p{margin:0 0 10px;max-width:68ch}
+.ex p:last-child{margin-bottom:0}
+.next{font-weight:600}
+.card.st-crit .next{color:var(--crit)}
+.hbtn{justify-self:start;background:transparent;border:1px solid var(--line);border-radius:8px;padding:6px 12px;min-height:36px;font-size:14px}
+.hist{display:grid;gap:6px;border-top:1px solid var(--line);padding-top:10px}
+.hrow{display:grid;grid-template-columns:7.5em minmax(0,1fr) 4.5em;gap:10px;align-items:center;font-size:14px}
+.hrow .trk{height:8px}
+.hrow .mk{width:12px;height:12px;margin:-6px 0 0 -6px;border-width:2px}
+.hrow b{text-align:right;font-variant-numeric:tabular-nums}
+.trust{display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;font-size:14px;color:var(--mut);border-top:1px solid var(--line);padding-top:10px}
+.trust span{display:inline-flex;gap:6px;align-items:center}
+.legal{font-size:14px;color:var(--mut);margin:4px 0 0}
+/* portal table */
+.portal{background:#fff;color:#222;border:1px solid #bbb;font:13px/1.4 Arial,Helvetica,sans-serif;color-scheme:light}
+.portal .ph{background:#e9ecef;border-bottom:1px solid #bbb;padding:10px 12px}
+.portal .ph b{font-size:15px}
+.portal .tw{overflow-x:auto}
+.portal table{border-collapse:collapse;width:100%;min-width:520px}
+.portal th,.portal td{border:1px solid #ccc;padding:6px 8px;text-align:left;vertical-align:top}
+.portal th{background:#f4f4f4;font-weight:bold}
+.portal td.n{white-space:nowrap}
+.portal .ft{padding:8px 12px;color:#555;border-top:1px solid #ccc}
+</style>
+
+<style>
+/* session */
+.sbar{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.sbar h2{font-size:22px}
+.clock{font-variant-numeric:tabular-nums;font-weight:700;background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:4px 10px}
+.brief{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin-bottom:14px}
+.brief ol{margin:.3em 0 0;padding-left:1.3em}
+.split{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr);gap:20px;align-items:start}
+.sheet{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:16px}
+.sheet h3{font-size:18px;margin-bottom:4px}
+.rq{border:0;border-top:1px solid var(--line);margin:10px 0 0;padding:10px 0 0;display:grid;gap:8px}
+.rq legend{font-weight:800;padding:0;float:left;width:100%}
+.rq label{font-size:14px;display:grid;gap:4px}
+.opts{display:flex;gap:6px;flex-wrap:wrap}
+.opts label{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;min-height:38px;font-size:14px;cursor:pointer}
+.opts label:has(input:checked){border-color:var(--teal);background:var(--tealS)}
+.opts input{margin:0;accent-color:var(--teal)}
+input[type=text],textarea,select{width:100%;font-size:16px;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+textarea{min-height:84px;resize:vertical}
+.chk{display:flex!important;align-items:center;gap:8px;font-size:15px}
+.chk input{width:20px;height:20px;accent-color:var(--teal)}
+@media(max-width:900px){.split{grid-template-columns:minmax(0,1fr)}.sheet{position:static;max-height:none}}
+/* forms */
+.form{display:grid;gap:16px;max-width:760px}
+.form h2{font-size:clamp(28px,3.4vw,40px);letter-spacing:-.02em}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(14em,1fr));gap:14px}
+.f{display:grid;gap:6px;font-weight:600;font-size:15px}
+.f small{font-weight:400;color:var(--mut)}
+.lik{border:0;padding:12px 0;margin:0;border-top:1px solid var(--line);display:grid;gap:8px}
+.lik legend{padding:0;font-weight:600;float:left;width:100%}
+.lik .opts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.lik .opts label{justify-content:center;flex-direction:column;gap:2px;text-align:center;padding:6px 4px;font-size:13px}
+.ends{display:flex;justify-content:space-between;font-size:13px;color:var(--mut)}
+.warn{background:var(--outS);border-radius:10px;padding:10px 14px;font-size:15px}
+.err{color:var(--crit);font-weight:600;font-size:15px}
+/* results */
+.tw2{overflow-x:auto}
+.data{border-collapse:collapse;width:100%;font-size:15px}
+.data th,.data td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.data th{font-size:14px;color:var(--mut);font-weight:600}
+.data td.n,.data th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:12px;margin:14px 0}
+.fig{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.fig b{display:block;font-size:clamp(24px,3vw,32px);letter-spacing:-.02em}
+.fig span{font-size:14px;color:var(--mut)}
+.sc{display:inline-flex;gap:4px}
+.sc button{width:40px;height:40px;border-radius:8px;border:1px solid var(--line);background:var(--paper);font-weight:700}
+.sc button[aria-pressed=true]{background:var(--teal);border-color:var(--teal);color:light-dark(#fff,#0b1a1b)}
+.tag{display:inline-block;font-size:13px;border-radius:6px;padding:1px 8px;background:var(--tealS);color:var(--teal);font-weight:600}
+.tag.p{background:var(--outS);color:var(--out)}
+.out{width:100%;min-height:160px;font:13px/1.4 ui-monospace,Menlo,monospace}
+@media(max-width:600px){.data{font-size:14px}.data th,.data td{padding:6px 5px}}
+</style>
+
+<script>
+{
+/* ---------- data ---------- */
+const MP='https://medlineplus.gov/lab-tests/';
+const NEXT={flag:'Your doctor will review this result. If you have questions, ask at your next visit or send a message through your portal.',ok:'No action is needed for this result on its own.',crit:'The lab marked this result as critical. Contact your care team today. If you feel very unwell, call 911.'};
+const PANELS={
+p1:{id:'p1',label:'Patient 1',patient:'Alex Rivera',date:'Nov 18, 2026',dateShort:'11/18/2026 08:12',nextKey:'Nothing urgent. Follow up with the doctor about the high ALT (liver), low hemoglobin and high LDL cholesterol at a routine visit or by portal message.',tests:[
+{id:'GLU',abbr:'GLU',name:'Glucose, fasting',plain:'Blood sugar',v:92,u:'mg/dL',lo:70,hi:99,rt:'70–99',flag:'',src:MP+'blood-glucose-test/',key:'Amount of sugar (glucose) in the blood',what:'The amount of sugar (glucose) in your blood after not eating for a while. Your body uses glucose for energy.'},
+{id:'CREAT',abbr:'CREAT',name:'Creatinine',plain:'Kidney function (creatinine)',v:0.9,u:'mg/dL',lo:0.6,hi:1.2,rt:'0.6–1.2',flag:'',src:MP+'creatinine-test/',key:'Waste product filtered by the kidneys; shows kidney function',what:'A waste product from normal muscle use. Your kidneys filter it out of the blood, so it shows how well your kidneys are working.'},
+{id:'NA',abbr:'NA',name:'Sodium',plain:'Sodium (salt balance)',v:140,u:'mmol/L',lo:135,hi:145,rt:'135–145',flag:'',src:MP+'sodium-blood-test/',key:'Mineral/electrolyte that controls fluid balance',what:'A mineral that helps control the balance of water in your body and helps your nerves and muscles work.'},
+{id:'K',abbr:'K',name:'Potassium',plain:'Potassium',v:4.2,u:'mmol/L',lo:3.5,hi:5.1,rt:'3.5–5.1',flag:'',src:MP+'potassium-blood-test/',key:'Mineral/electrolyte for heart, nerve and muscle function',what:'A mineral that helps your heart, nerves and muscles work properly.'},
+{id:'ALT',abbr:'ALT',name:'Alanine aminotransferase',plain:'Liver enzyme (ALT)',v:52,u:'U/L',lo:7,hi:35,rt:'7–35',flag:'H',src:MP+'alt-blood-test/',key:'Liver enzyme; high values suggest liver irritation or damage',what:'An enzyme found mostly in the liver. When liver cells are irritated or damaged, more ALT leaks into the blood.',mean:'Mildly high values are common and can have many causes, such as fatty liver, alcohol, some medicines or recent hard exercise. Your doctor reads it together with your other results.',hist:[['Nov 2025',31],['May 2026',38]]},
+{id:'AST',abbr:'AST',name:'Aspartate aminotransferase',plain:'Liver enzyme (AST)',v:28,u:'U/L',lo:10,hi:40,rt:'10–40',flag:'',src:MP+'ast-test/',key:'Enzyme in the liver (and muscle); checks liver health',what:'Another enzyme found in the liver, and also in muscles and the heart. It is often checked together with ALT.'},
+{id:'WBC',abbr:'WBC',name:'White blood cell count',plain:'Infection-fighting cells',v:6.8,u:'×10³/µL',lo:4.5,hi:11,rt:'4.5–11.0',flag:'',src:MP+'white-blood-count-wbc/',key:'Number of white blood cells that fight infection',what:'The number of white blood cells, which fight infection. The count can rise during an infection or inflammation.'},
+{id:'HGB',abbr:'HGB',name:'Hemoglobin',plain:'Oxygen-carrying protein',v:11.2,u:'g/dL',lo:12,hi:15.5,rt:'12.0–15.5',flag:'L',src:MP+'hemoglobin-test/',key:'Protein in red blood cells that carries oxygen; low = anemia',what:'The protein in red blood cells that carries oxygen around your body.',mean:'A low value is called anemia. It can come from low iron, blood loss or other causes, and it can make people feel tired. Your doctor may want to find the cause.',hist:[['Nov 2025',12.4],['May 2026',11.8]]},
+{id:'PLT',abbr:'PLT',name:'Platelet count',plain:'Clotting cells',v:250,u:'×10³/µL',lo:150,hi:400,rt:'150–400',flag:'',src:MP+'platelet-tests/',key:'Cell fragments that help blood clot',what:'Small cell pieces that help your blood clot and stop bleeding.'},
+{id:'LDL',abbr:'LDL-C',name:'LDL cholesterol',plain:'"Bad" cholesterol (LDL)',v:162,u:'mg/dL',lo:0,hi:99,rt:'under 100',flag:'H',src:MP+'cholesterol-levels/',key:'"Bad" cholesterol; high raises heart disease risk',what:'Often called "bad" cholesterol. Over time, high levels can build up in the walls of blood vessels.',mean:'A high LDL can raise the long-term risk of heart disease. Food, exercise and sometimes medicine can lower it. Your doctor will weigh it with your other risk factors.'}]},
+p2:{id:'p2',label:'Patient 2',patient:'Jordan Lee',date:'Nov 20, 2026',dateShort:'11/20/2026 07:48',nextKey:'Nothing urgent. Follow up with the doctor about the high TSH (thyroid), low vitamin D and high triglycerides at a routine visit or by portal message.',tests:[
+{id:'BUN',abbr:'BUN',name:'Blood urea nitrogen',plain:'Kidney function (BUN)',v:14,u:'mg/dL',lo:7,hi:20,rt:'7–20',flag:'',src:MP+'bun-blood-urea-nitrogen/',key:'Protein waste product removed by kidneys; shows kidney function',what:'A waste product made when your body breaks down protein. Your kidneys remove it, so it helps show how they are working.'},
+{id:'CA',abbr:'CA',name:'Calcium',plain:'Calcium',v:9.4,u:'mg/dL',lo:8.6,hi:10.3,rt:'8.6–10.3',flag:'',src:MP+'calcium-blood-test/',key:'Mineral for bones, muscles, nerves and heart',what:'A mineral your body needs for strong bones and for your muscles, nerves and heart to work.'},
+{id:'CL',abbr:'CL',name:'Chloride',plain:'Chloride (salt balance)',v:102,u:'mmol/L',lo:98,hi:107,rt:'98–107',flag:'',src:MP+'chloride-blood-test/',key:'Electrolyte that balances fluids and acid',what:'A mineral that works with sodium to keep the fluids and acid levels in your body balanced.'},
+{id:'ALB',abbr:'ALB',name:'Albumin',plain:'Blood protein (albumin)',v:4.2,u:'g/dL',lo:3.5,hi:5,rt:'3.5–5.0',flag:'',src:MP+'albumin-blood-test/',key:'Protein made by the liver; keeps fluid in vessels',what:'A protein made by your liver. It keeps fluid from leaking out of blood vessels and carries substances through the blood.'},
+{id:'TBIL',abbr:'TBIL',name:'Bilirubin, total',plain:'Bilirubin',v:0.7,u:'mg/dL',lo:0.1,hi:1.2,rt:'0.1–1.2',flag:'',src:MP+'bilirubin-blood-test/',key:'Breakdown product of red blood cells cleared by the liver',what:'A yellow substance made when old red blood cells break down. Your liver clears it from the body.'},
+{id:'TSH',abbr:'TSH',name:'Thyroid-stimulating hormone',plain:'Thyroid signal (TSH)',v:5.8,u:'mIU/L',lo:0.4,hi:4,rt:'0.4–4.0',flag:'H',src:MP+'tsh-thyroid-stimulating-hormone-test/',key:'Hormone that controls the thyroid; high can mean underactive thyroid',what:'A signal from your brain that tells your thyroid gland how much thyroid hormone to make.',mean:'A high TSH can mean the thyroid is underactive and not making enough hormone. Mildly high values are often rechecked before any treatment, and your doctor may order more thyroid tests.',hist:[['Dec 2025',3.9],['Jun 2026',4.6]]},
+{id:'HCT',abbr:'HCT',name:'Hematocrit',plain:'Red blood cell share',v:42,u:'%',lo:36,hi:46,rt:'36–46',flag:'',src:MP+'hematocrit-test/',key:'Percentage of blood made of red blood cells',what:'The share of your blood that is made up of red blood cells.'},
+{id:'A1C',abbr:'HBA1C',name:'Hemoglobin A1c',plain:'3-month blood sugar (A1c)',v:5.4,u:'%',lo:4,hi:5.6,rt:'4.0–5.6',flag:'',src:MP+'hemoglobin-a1c-hba1c-test/',key:'Average blood sugar over the past 2–3 months',what:'Your average blood sugar over the past 2 to 3 months.'},
+{id:'VITD',abbr:'VIT D 25-OH',name:'Vitamin D, 25-hydroxy',plain:'Vitamin D',v:18,u:'ng/mL',lo:30,hi:100,rt:'30–100',flag:'L',src:MP+'vitamin-d-test/',key:'Vitamin D level; needed to absorb calcium for bones',what:'The main form of vitamin D measured in blood. Vitamin D helps your body absorb calcium for strong bones.',mean:'Low vitamin D is common, especially in winter or with little time in the sun. Doctors often suggest a supplement and a recheck later.',hist:[['Dec 2025',22],['Jun 2026',27]]},
+{id:'TRIG',abbr:'TRIG',name:'Triglycerides',plain:'Blood fats (triglycerides)',v:210,u:'mg/dL',lo:0,hi:149,rt:'under 150',flag:'H',src:MP+'triglycerides-test/',key:'Type of fat in the blood; high raises heart disease risk',what:'A type of fat in your blood that your body uses for energy.',mean:'High triglycerides can raise the risk of heart disease. They can rise after meals, with alcohol or with diet. Your doctor may suggest lifestyle changes or a repeat fasting test.'}]},
+edge:{id:'edge',label:'Edge cases',patient:'Sam Okafor',date:'Nov 22, 2026',dateShort:'11/22/2026 06:30',tests:[
+{id:'K2',abbr:'K',name:'Potassium',plain:'Potassium',v:6.9,u:'mmol/L',lo:3.5,hi:5.1,rt:'3.5–5.1',flag:'C',src:MP+'potassium-blood-test/',what:'A mineral that helps your heart, nerves and muscles work properly.',mean:'Very high potassium can affect how the heart beats, which is why the lab flagged it for quick follow-up.'},
+{id:'LPA',abbr:'LP(A)',name:'Lipoprotein(a)',plain:'Lipoprotein(a)',v:45,u:'nmol/L',lo:null,hi:null,rt:'',flag:'',src:MP+'cholesterol-levels/',what:'A type of cholesterol-carrying particle whose level is mostly set by your genes.',noRange:1},
+{id:'CER',abbr:'CERULO',name:'Ceruloplasmin',plain:'Ceruloplasmin',v:24,u:'mg/dL',lo:20,hi:60,rt:'20–60',flag:'',src:MP+'ceruloplasmin-test/',noExpl:1}]}
+};
+const IFN={A:'Portal table',B:'Dashboard'};
+const ORDERS=[{code:'A1-B2',seq:[['A','p1'],['B','p2']]},{code:'B1-A2',seq:[['B','p1'],['A','p2']]},{code:'A2-B1',seq:[['A','p2'],['B','p1']]},{code:'B2-A1',seq:[['B','p2'],['A','p1']]}];
+const SUS=['I think that I would like to use this system frequently.','I found the system unnecessarily complex.','I thought the system was easy to use.','I think that I would need the support of a technical person to be able to use this system.','I found the various functions in this system were well integrated.','I thought there was too much inconsistency in this system.','I would imagine that most people would learn to use this system very quickly.','I found the system very cumbersome to use.','I felt very confident using the system.','I needed to learn a lot of things before I could get going with this system.'];
+const LIK=[['u','I am confident I understood what these results mean.'],['at','I am confident I know which results need attention.'],['tr','I trust the information shown on this screen.']];
+
+/* ---------- helpers ---------- */
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cls=t=>t.noRange?'none':t.flag==='L'?'low':t.flag==='H'?'high':t.flag==='C'?'crit':'ok';
+const keyCls=t=>t.flag==='L'?'low':t.flag?'high':'normal';
+const mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:NaN;
+const sd=a=>{if(a.length<2)return NaN;const m=mean(a);return Math.sqrt(a.reduce((s,x)=>s+(x-m)**2,0)/(a.length-1))};
+const f1=(x,d=1)=>Number.isFinite(x)?x.toFixed(d):'–';
+const ICON={
+ok:'<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+high:'<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5l5.5 9h-11z" fill="currentColor"/></svg>',
+low:'<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13.5l5.5-9h-11z" fill="currentColor"/></svg>',
+crit:'<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor"/><path d="M8 4v5M8 11.5v.5" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>',
+none:'<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5 8h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+info:'<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 7v4.5M8 4.6v.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+warn:'<svg width="22" height="22" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8l6.6 11.7H1.4z" fill="currentColor"/><path d="M8 6v3.6M8 11.4v.3" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/></svg>'};
+const LABEL={none:'No usual range given',ok:'Within usual range',high:'Above usual range',low:'Below usual range',crit:'Critical: contact your care team'};
+
+/* ---------- range bar ---------- */
+function dom(t){const vals=[t.v,...(t.hist||[]).map(h=>h[1])];const span=t.hi-t.lo;const pad=span*.45;let a=Math.min(t.lo,...vals)-pad,b=Math.max(t.hi,...vals)+pad;if(t.lo>=0&&a<0)a=0;return[a,b]}
+const pos=(x,[a,b])=>Math.max(0,Math.min(100,(x-a)/(b-a)*100));
+const anchor=p=>p<10?'translateX(0)':p>90?'translateX(-100%)':'translateX(-50%)';
+function bar(t){
+  if(t.noRange)return '<p class="norange">The lab did not give a usual range for this test, so we cannot show where your value falls. Ask your doctor what it means for you.</p>';
+  const d=dom(t),st=cls(t),l=pos(t.lo,d),h=pos(t.hi,d),v=pos(t.v,d);
+  const al=`Your value ${t.v} ${t.u}. Usual range ${t.rt} ${t.u}. ${LABEL[st]}.`;
+  return `<div class="bar" role="img" aria-label="${esc(al)}"><span class="vt" style="left:${v}%;transform:${anchor(v)}">You: ${t.v}</span><div class="trk"><span class="band" style="left:${l}%;width:${h-l}%"></span><span class="mk ${st}" style="left:${v}%"></span></div>${t.lo>0?`<span class="tk" style="left:${l}%;transform:${anchor(l)}">${t.lo}</span>`:''}<span class="tk" style="left:${h}%;transform:${anchor(h)}">${t.hi}</span></div>`;
+}
+function histRows(t){const d=dom(t);const rows=[...t.hist,['This test',t.v]];
+  return rows.map(([lab,v])=>{const st=v<t.lo?'low':v>t.hi?'high':'ok';return `<div class="hrow"><span>${lab}</span><div class="trk"><span class="band" style="left:${pos(t.lo,d)}%;width:${pos(t.hi,d)-pos(t.lo,d)}%"></span><span class="mk ${st}" style="left:${pos(v,d)}%"></span></div><b>${v}</b></div>`}).join('');}
+
+/* ---------- dashboard card ---------- */
+function card(t){
+  const st=cls(t);
+  const ex=t.noExpl?`<div class="ex"><p>We don't have an explanation for this test yet. You can <a href="${t.src}" target="_blank" rel="noopener" data-act="src">read about it on MedlinePlus</a> or ask your doctor.</p></div>`:
+   `<div class="ex"><h4>What this test measures</h4><p>${t.what}</p>${t.mean?`<h4>What ${st==='low'?'a low':st==='ok'?'this':'a high'} result can mean</h4><p>${t.mean}</p>`:''}<p class="next">${st==='crit'?NEXT.crit:st==='ok'||st==='none'?NEXT.ok.replace('No action is needed for this result on its own.',st==='none'?'Ask your doctor what this value means for you.':NEXT.ok):NEXT.flag}</p></div>`;
+  return `<article class="card st-${st}" data-id="${t.id}">
+<div class="ch"><div><h3>${t.plain}</h3><p class="tn">${t.name} · ${t.abbr}</p></div><div class="val"><b>${t.v}</b> ${t.u}</div></div>
+<span class="pill ${st}">${ICON[st]}${LABEL[st]}</span>
+${bar(t)}${t.noRange?'':`<p class="rng">Usual range: ${t.rt} ${t.u}</p>`}
+${ex}
+${t.hist?`<button class="hbtn" data-act="hist" data-n="${t.hist.length}" aria-expanded="false">Show past results (${t.hist.length})</button><div class="hist" hidden>${histRows(t)}</div>`:''}
+<div class="trust"><span>${ICON.info}Based on <a href="${t.src}" target="_blank" rel="noopener" data-act="src">MedlinePlus</a></span><span>Not reviewed by a clinician</span><span>Education, not a diagnosis</span></div>
+</article>`;
+}
+function dash(p,order){
+  const ts=p.tests,flagged=ts.filter(t=>t.flag),rest=ts.filter(t=>!t.flag);
+  const list=order==='flag'?(flagged.length?`<p class="grp">Outside the usual range (${flagged.length})</p>`:'')+flagged.map(card).join('')+`<p class="grp">Within the usual range (${rest.length})</p>`+rest.map(card).join(''):ts.map(card).join('');
+  return `<section class="dash"><div class="dhead"><div><h2>Your lab results</h2><p class="mut small" style="margin:4px 0 0">${p.patient} · Collected ${p.date} · Sample data, not a real patient</p></div>
+<div class="seg" role="group" aria-label="Order of results"><button data-act="sort" data-v="flag" aria-pressed="${order==='flag'}">Needs attention first</button><button data-act="sort" data-v="lab" aria-pressed="${order==='lab'}">Lab order</button></div></div>
+${flagged.length?`<p class="sum">${ICON.warn}${flagged.length} of ${ts.length} results are outside the usual range.</p>`:''}
+<div class="cards">${list}</div>
+<p class="legal">Explanations are general health education written from MedlinePlus (U.S. National Library of Medicine). They were not reviewed by a clinician and do not replace your doctor's interpretation.</p></section>`;
+}
+function table(p){
+  return `<section class="portal" aria-label="Patient portal lab results"><div class="ph"><b>Lab Results</b><br>Patient: ${p.patient.toUpperCase()} &nbsp; Collected: ${p.dateShort} &nbsp; Status: Final</div>
+<div class="tw"><table><thead><tr><th>Test</th><th>Result</th><th>Units</th><th>Reference Range</th><th>Flag</th></tr></thead><tbody>
+${p.tests.map(t=>`<tr><td>${t.abbr}</td><td class="n">${t.flag?`<b>${t.v}</b>`:t.v}</td><td class="n">${t.u}</td><td class="n">${t.lo==null?'':t.lo===0?'&lt;'+(t.hi+1):t.lo+'-'+t.hi}</td><td><b>${t.flag==='C'?'HH':t.flag}</b></td></tr>`).join('')}
+</tbody></table></div><div class="ft">Results released per 21st Century Cures Act. Your provider may not have reviewed these results yet. Sample data, not a real patient.</div></section>`;
+}
+
+/* ---------- storage ---------- */
+const LKEY='lrs.sessions.v1';
+const loc={all(){try{return JSON.parse(localStorage.getItem(LKEY)||'{}')}catch(e){return{}}},put(s){try{const a=this.all();a[s.pid]=s;localStorage.setItem(LKEY,JSON.stringify(a))}catch(e){}}};
+function save(s){s.updatedAt=Date.now();loc.put(s);return Promise.resolve()}
+async function listAll(){return Object.values(loc.all()).sort((a,b)=>String(a.pid).localeCompare(String(b.pid),undefined,{numeric:true}))}
+function storeNote(){const el=$('#storeNote');if(!el)return;const n=Object.keys(loc.all()).length;el.innerHTML=`<span class="dot ok"></span>Sessions save in this browser (${n} so far). Export a backup after each session, and import teammates' files on the Results page.`}
+function download(name,text,type){const b=new Blob([text],{type});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
+function mergeSessions(list){const m=loc.all();let added=0,updated=0;
+  list.forEach(x=>{if(!x||!x.pid||!Array.isArray(x.blocks))return;const l=m[x.pid];
+    if(!l){m[x.pid]=x;added++;return}
+    const base=(x.updatedAt||0)>(l.updatedAt||0)?x:l,other=base===x?l:x;const sc=Object.assign({},other.scores||{},base.scores||{});
+    ['c1','c2'].forEach(c=>{const a=(l.scores||{})[c]||{},b=(x.scores||{})[c]||{};sc[c]=Object.keys(a).length>=Object.keys(b).length?Object.assign({},b,a):Object.assign({},a,b)});
+    m[x.pid]=Object.assign({},base,{scores:sc});updated++});
+  try{localStorage.setItem(LKEY,JSON.stringify(m))}catch(e){}return{added,updated}}
+
+/* ---------- state ---------- */
+let S={view:'home',demo:{i:'B',p:'p1'},sort:'flag',sess:null,bi:0,t0:0,use:null,scorePid:null,coder:'c1',msg:''};
+try{const c=localStorage.getItem('lrs.coder');if(c)S.coder=c}catch(e){}
+const app=$('#app');
+
+function go(v){S.view=v;S.msg='';render();window.scrollTo(0,0)}
+
+function render(){
+  document.querySelectorAll('#nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===S.view?'page':'false'));
+  const V={home,demo,setup,block,quest,final,done,sessions,score}[S.view]||home;
+  app.innerHTML=V();
+  storeNote();
+  if(S.view==='setup')fillSetup();
+  if(S.view==='sessions')fillSessions();
+  if(S.view==='score')fillScore();
+}
+
+/* ---------- views ---------- */
+function home(){
+  return `<section class="home"><div>
+<h1>Lab results study prototype</h1>
+<p class="lead">The same synthetic lab results in two forms: the table patients see in portals today, and our dashboard with plain-language explanations, range bars, attention-first ordering and honest source labels.</p>
+<ol class="steps"><li><b>Demo</b> shows both interfaces, including edge cases, for screenshots and the presentation.</li><li><b>New session</b> runs one participant through both interfaces in a counterbalanced order, with tasks, confidence ratings and the SUS.</li><li><b>Results</b> collects every session, lets two coders score the open answers, combines teammates' backup files, and exports CSV files.</li></ol>
+<div class="acts"><button class="btn pri" data-act="go" data-v="setup">Start a session</button><button class="btn" data-act="go" data-v="demo">Explore the dashboard</button><button class="btn" data-act="go" data-v="sessions">Results</button></div>
+<p class="store" id="storeNote"></p></div>
+<div>${card(PANELS.p1.tests[4])}</div></section>`;
+}
+function demo(){
+  const p=PANELS[S.demo.p];
+  const sg=(k,opts)=>`<div class="seg" role="group">${opts.map(([v,l])=>`<button data-act="demo" data-k="${k}" data-v="${v}" aria-pressed="${S.demo[k]===v}">${l}</button>`).join('')}</div>`;
+  return `<div class="row" style="justify-content:space-between;margin-bottom:16px"><h2 style="font-size:28px">Demo</h2><div class="row">${sg('i',[['B','Dashboard'],['A','Portal table']])}${sg('p',[['p1','Patient 1'],['p2','Patient 2'],['edge','Edge cases']])}</div></div>
+${S.demo.p==='edge'?'<p class="note" style="margin:-6px 0 14px">Edge cases: a result the lab marked critical, a test with no reference range, and a test with no explanation yet.</p>':''}
+<div id="iface">${S.demo.i==='B'?dash(p,S.sort):table(p)}</div>`;
+}
+function setup(){
+  return `<form class="form" id="setupF" novalidate><h2>New session</h2>
+<p class="mut" style="margin:0">Each participant sees both interfaces with different patients. The order rotates through four combinations so interface, patient and position are balanced.</p>
+<div class="fgrid"><label class="f">Participant ID<input type="text" id="pid" autocomplete="off"><small>P01, P02… unique across the team. Never a name.</small></label>
+<label class="f">Order<select id="ord">${ORDERS.map(o=>`<option value="${o.code}">${IFN[o.seq[0][0]]} (patient ${o.seq[0][1].slice(1)}) then ${IFN[o.seq[1][0]]} (patient ${o.seq[1][1].slice(1)})</option>`).join('')}</select><small id="ordHint">Picked automatically from the session count.</small></label></div>
+<div class="fgrid"><label class="f">Age range<select id="age"><option value="">Prefer not to say</option><option>18–24</option><option>25–34</option><option>35–44</option><option>45–54</option><option>55–64</option><option>65+</option></select></label>
+<label class="f">Gender <small>optional, their own words</small><input type="text" id="gen" autocomplete="off"></label></div>
+<fieldset class="lik" style="border-top:0;padding-top:0"><legend>Has the participant viewed their own lab results in a patient portal?</legend><div class="opts" style="display:flex">${['Yes','No','Not sure'].map(x=>`<label><input type="radio" name="portal" value="${x}">${x}</label>`).join('')}</div></fieldset>
+<label class="chk"><input type="checkbox" id="med"> Participant has medical, nursing or lab training</label>
+<p class="warn" id="medW" hidden>The study is for non-experts. Run the session as a pilot, or thank them and stop here.</p>
+<label class="chk"><input type="checkbox" id="pilot"> Pilot or practice run (excluded from analysis)</label>
+<label class="chk"><input type="checkbox" id="consent"> Participant gave consent after hearing the study description</label>
+<p class="err" id="setErr" role="alert"></p>
+<div class="row"><button class="btn pri" type="submit">Start part 1</button><span class="store" id="storeNote"></span></div></form>`;
+}
+async function fillSetup(){
+  const all=await listAll();const real=all.filter(s=>!s.pilot);
+  const used=new Set(all.map(s=>s.pid));let n=all.length+1,pid;do{pid='P'+String(n).padStart(2,'0');n++}while(used.has(pid));
+  const pi=$('#pid');if(pi&&!pi.value)pi.value=pid;
+  setOrder();
+}
+function setOrder(){const o=$('#ord'),pi=$('#pid');if(!o||!pi)return;const n=parseInt((pi.value.match(/\d+/)||['1'])[0],10)||1;const k=(n-1)%4;o.value=ORDERS[k].code;$('#ordHint').textContent=`Combination ${k+1} of 4, set from the participant number so the team stays balanced.`}
+function block(){
+  const s=S.sess,b=s.blocks[S.bi],p=PANELS[b.p];
+  const sheet=p.tests.map(t=>{const r=b.resp[t.id]||{};return `<fieldset class="rq"><legend>${t.abbr}</legend>
+<label>What does this test measure?<input type="text" data-r="m" data-t="${t.id}" value="${esc(r.m||'')}" autocomplete="off"></label>
+<div class="opts" role="radiogroup" aria-label="${t.abbr} result">${[['normal','Normal'],['high','High'],['low','Low'],['unsure','Not sure']].map(([v,l])=>`<label><input type="radio" name="c-${t.id}" value="${v}" data-r="c" data-t="${t.id}"${r.c===v?' checked':''}>${l}</label>`).join('')}</div>
+<label class="chk"><input type="checkbox" data-r="a" data-t="${t.id}"${r.a?' checked':''}> Needs attention</label></fieldset>`}).join('');
+  return `<div class="sbar"><h2>Part ${S.bi+1} of 2 · ${s.pid}</h2><div class="row"><span class="mut small">${IFN[b.i]} · ${p.label}</span><span class="clock" id="clock">0:00</span></div></div>
+<div class="brief"><b>Read to the participant:</b> Imagine these are your own results, and they just appeared in your patient portal. Please think out loud as you look through them. There are no wrong answers; we are testing the screen, not you.
+<ol><li>For each test, say what you think it measures.</li><li>Say whether each result is normal, high or low.</li><li>Say which results need attention.</li><li>Say what you would do next.</li></ol></div>
+<div class="split"><div id="iface">${b.i==='B'?dash(p,S.sort):table(p)}</div>
+<aside class="sheet" aria-label="Response sheet"><h3>Response sheet</h3><p class="note" style="margin-top:0">Record what the participant says. Leave a field blank if they skip it.</p>${sheet}
+<fieldset class="rq"><label>What would you do next?<textarea data-r="next">${esc(b.next||'')}</textarea></label></fieldset>
+<button class="btn pri" data-act="finishTasks" style="width:100%;margin-top:14px">Done with tasks</button></aside></div>`;
+}
+function likert(name,q,val,ends=['Strongly disagree','Strongly agree']){
+  return `<fieldset class="lik"><legend>${q}</legend><div class="opts">${[1,2,3,4,5].map(n=>`<label><input type="radio" name="${name}" value="${n}"${val===n?' checked':''}>${n}</label>`).join('')}</div><div class="ends"><span>${ends[0]}</span><span>${ends[1]}</span></div></fieldset>`;
+}
+function quest(){
+  const b=S.sess.blocks[S.bi];
+  return `<form class="form" id="questF" novalidate><h2>About the screen you just used</h2>
+<p class="mut" style="margin:0">Part ${S.bi+1} of 2 · ${IFN[b.i]}. Hand the device to the participant. Each statement is rated 1 to 5.</p>
+${LIK.map(([k,q])=>likert('l-'+k,q,b.lik?b.lik[k]:null)).join('')}
+<h3 style="font-size:20px;margin-top:10px">System Usability Scale</h3>
+${SUS.map((q,i)=>likert('s-'+i,(i+1)+'. '+q,b.sus?b.sus[i]:null)).join('')}
+<p class="err" id="qErr" role="alert"></p>
+<div class="row"><button class="btn pri" type="submit">${S.bi===0?'Save and start part 2':'Save and continue'}</button></div></form>`;
+}
+function final(){
+  const f=S.sess.final||{};
+  const opt=(n,list)=>`<div class="opts" style="display:flex">${list.map(x=>`<label><input type="radio" name="${n}" value="${x}"${f[n]===x?' checked':''}>${x}</label>`).join('')}</div>`;
+  return `<form class="form" id="finalF" novalidate><h2>Last questions</h2>
+<fieldset class="lik"><legend>Which screen would you rather use for your own results?</legend>${opt('pref',['Portal table','Dashboard','No preference'])}</fieldset>
+<fieldset class="lik"><legend>On the dashboard, how would you like results ordered?</legend>${opt('ordp',['Needs attention first','Lab order','No preference'])}</fieldset>
+<fieldset class="lik"><legend>Did the "Not reviewed by a clinician" label change how much you trusted the explanations?</legend>${opt('lab',['Trusted them less','No change','Trusted them more','Did not notice it'])}</fieldset>
+<label class="f">Anything else you'd change, or anything that confused you?<textarea id="cm">${esc(f.cm||'')}</textarea></label>
+<label class="f">Moderator notes <small>observations, notable quotes with what they were looking at</small><textarea id="mn">${esc(f.mn||'')}</textarea></label>
+<div class="row"><button class="btn pri" type="submit">Finish session</button></div></form>`;
+}
+function autoScore(b){
+  const p=PANELS[b.p];let c=0,a=0,hits=0,fa=0;
+  p.tests.forEach(t=>{const r=b.resp[t.id]||{};if(r.c===keyCls(t))c++;const at=!!t.flag;if(!!r.a===at)a++;if(at&&r.a)hits++;if(!at&&r.a)fa++});
+  return{cls:c/p.tests.length,att:a/p.tests.length,hits,fa,nflag:p.tests.filter(t=>t.flag).length,n:p.tests.length};
+}
+function done(){
+  const s=S.sess;
+  return `<section class="form" style="max-width:900px"><h2>Session ${esc(s.pid)} complete</h2>
+<p class="mut" style="margin:0">Thank the participant. These scores are calculated automatically. Open answers are scored on the Results page.</p>
+<div class="tw2"><table class="data"><thead><tr><th>Part</th><th>Interface</th><th class="n">Normal/high/low correct</th><th class="n">Attention correct</th><th class="n">SUS</th><th class="n">Time</th></tr></thead><tbody>
+${s.blocks.map((b,i)=>{const a=autoScore(b);return `<tr><td>${i+1}</td><td>${IFN[b.i]}</td><td class="n">${Math.round(a.cls*100)}%</td><td class="n">${Math.round(a.att*100)}%</td><td class="n">${f1(b.susScore)}</td><td class="n">${Math.floor(b.dur/60)}:${String(Math.round(b.dur%60)).padStart(2,'0')}</td></tr>`}).join('')}
+</tbody></table></div>
+<p class="store" id="storeNote"></p>
+<div class="row"><button class="btn" data-act="backup">Export backup</button><button class="btn pri" data-act="go" data-v="setup">Next participant</button><button class="btn" data-act="go" data-v="sessions">Results</button></div></section>`;
+}
+function sessions(){
+  return `<div class="row" style="justify-content:space-between;margin-bottom:6px"><h2 style="font-size:32px;letter-spacing:-.02em">Results</h2>
+<div class="row"><button class="btn sm" data-act="csv" data-v="responses">Responses CSV</button><button class="btn sm" data-act="csv" data-v="summary">Summary CSV</button><button class="btn sm" data-act="backup">Export backup</button><label class="btn sm" style="display:inline-flex;align-items:center">Import backup<input type="file" id="imp" accept=".json,application/json" multiple hidden></label></div></div>
+<p class="store" id="storeNote"></p>
+<p class="note" id="impMsg" role="status"></p>
+<div id="sumArea"><p class="mut">Loading sessions…</p></div>
+`;
+}
+function stats(all){
+  const done=all.filter(s=>s.status==='complete'&&!s.pilot);
+  const by={A:[],B:[]};
+  done.forEach(s=>s.blocks.forEach(b=>{const a=autoScore(b);const sc=(s.scores&&s.scores.c1)||{};const p=PANELS[b.p];const iv=p.tests.map(t=>sc[b.p+':'+t.id]).filter(x=>x!=null);
+    by[b.i].push({cls:a.cls*100,att:a.att*100,hits:a.hits/a.nflag*100,fa:a.fa,sus:b.susScore,u:b.lik.u,at:b.lik.at,tr:b.lik.tr,dur:b.dur/60,interp:iv.length===p.tests.length?mean(iv)/2*100:NaN,next:sc[b.p+':next']})}));
+  return{done,by};
+}
+function kappa(all){
+  const pairs=[];all.filter(s=>!s.pilot&&s.scores).forEach(s=>{const a=s.scores.c1||{},b=s.scores.c2||{};Object.keys(a).forEach(k=>{if(b[k]!=null)pairs.push([a[k],b[k]])})});
+  if(!pairs.length)return null;const n=pairs.length,po=pairs.filter(p=>p[0]===p[1]).length/n;
+  let pe=0;[0,1,2].forEach(c=>{pe+=(pairs.filter(p=>p[0]===c).length/n)*(pairs.filter(p=>p[1]===c).length/n)});
+  return{n,po,k:pe===1?1:(po-pe)/(1-pe)};
+}
+async function fillSessions(){
+  const all=await listAll();const area=$('#sumArea');if(!area)return;
+  const {done,by}=stats(all);const K=kappa(all);
+  const rows=[['Normal/high/low correct (%)','cls',0],['Attention: correct per test (%)','att',0],['Flagged results caught (%)','hits',0],['False alarms (count)','fa',1],['Interpretation score, coder 1 (% of max)','interp',0],['Confidence: understood (1–5)','u',1],['Confidence: knew what needs attention (1–5)','at',1],['Trust in information (1–5)','tr',1],['SUS (0–100)','sus',1],['Time on tasks (min)','dur',1]];
+  const cell=(arr,k,d)=>{const v=arr.map(x=>x[k]).filter(Number.isFinite);return v.length?`${f1(mean(v),d)} <span class="mut">(${f1(sd(v),d)})</span>`:'–'};
+  const mA=mean(by.A.map(x=>x.sus).filter(Number.isFinite)),mB=mean(by.B.map(x=>x.sus).filter(Number.isFinite));
+  area.innerHTML=`<div class="figs"><div class="fig"><b>${done.length}</b><span>completed sessions counted</span></div><div class="fig"><b>${f1(mB,0)}</b><span>mean SUS, dashboard</span></div><div class="fig"><b>${f1(mA,0)}</b><span>mean SUS, portal table</span></div><div class="fig"><b>${K?f1(K.k,2):'–'}</b><span>coder agreement (Cohen's κ${K?`, ${K.n} items, ${Math.round(K.po*100)}% exact`:''})</span></div></div>
+<div class="panel" style="padding:0 0 4px"><div class="tw2"><table class="data"><thead><tr><th>Measure, mean (SD)</th><th class="n">Portal table</th><th class="n">Dashboard</th></tr></thead><tbody>
+${rows.map(([l,k,d])=>`<tr><td>${l}</td><td class="n">${cell(by.A,k,d)}</td><td class="n">${cell(by.B,k,d)}</td></tr>`).join('')}</tbody></table></div></div>
+<p class="note">Pilot and unfinished sessions are left out. With a small sample, use a Wilcoxon signed-rank test on the paired values and report results as exploratory.</p>
+<h3 style="font-size:22px;margin:26px 0 8px">Sessions</h3>
+${all.length?`<div class="panel" style="padding:0 0 4px"><div class="tw2"><table class="data"><thead><tr><th>ID</th><th>Order</th><th>Status</th><th>Coding</th><th></th></tr></thead><tbody>
+${all.map(s=>{const sc=s.scores||{};const need=(s.blocks||[]).reduce((n,b)=>n+PANELS[b.p].tests.length+1,0);const c1=Object.keys(sc.c1||{}).length,c2=Object.keys(sc.c2||{}).length;
+return `<tr><td><b>${esc(s.pid)}</b>${s.pilot?' <span class="tag p">pilot</span>':''}</td><td>${esc(s.order)}</td><td>${s.status==='complete'?'<span class="tag">complete</span>':esc(s.status||'')}</td><td class="small">Coder 1: ${c1}/${need} · Coder 2: ${c2}/${need}</td><td>${(s.blocks||[]).length?`<button class="btn sm" data-act="score" data-v="${esc(s.pid)}">Score</button>`:''}</td></tr>`}).join('')}</tbody></table></div></div>`:'<p class="mut">No sessions yet. Run a pilot session to try the flow.</p>'}`;
+}
+function score(){return `<div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="font-size:30px">Score ${esc(S.scorePid)}</h2>
+<div class="row"><span class="mut small">Scoring as</span><div class="seg" role="group">${['c1','c2'].map(c=>`<button data-act="coder" data-v="${c}" aria-pressed="${S.coder===c}">Coder ${c.slice(1)}</button>`).join('')}</div><button class="btn sm" data-act="go" data-v="sessions">Back to results</button></div></div>
+<div class="brief small"><b>Rubric.</b> 2 = fully correct: names the right body system or purpose. 1 = partly correct or vague, e.g. "something about blood". 0 = wrong, blank or "don't know". Next step: 2 = sensible follow-up with the doctor and no panic, 1 = partly appropriate, 0 = inconsistent with the results. Each coder scores without looking at the other's scores.</div>
+<div id="scArea"><p class="mut">Loading…</p></div>`}
+let SC=null,scTimer=null;
+async function fillScore(){
+  const all=await listAll();SC=all.find(s=>s.pid===S.scorePid);const area=$('#scArea');if(!SC||!area){if(area)area.innerHTML='<p>Session not found.</p>';return}
+  SC.scores=SC.scores||{};SC.scores[S.coder]=SC.scores[S.coder]||{};const mine=SC.scores[S.coder];
+  const btns=k=>`<span class="sc">${[0,1,2].map(n=>`<button data-act="sc" data-k="${k}" data-v="${n}" aria-pressed="${mine[k]===n}">${n}</button>`).join('')}</span>`;
+  area.innerHTML=SC.blocks.map((b,i)=>{const p=PANELS[b.p];return `<h3 style="font-size:20px;margin:22px 0 8px">Part ${i+1}: ${IFN[b.i]}, ${p.label}</h3><div class="panel" style="padding:0 0 4px"><div class="tw2"><table class="data stack"><thead><tr><th>Test</th><th>Participant said</th><th>Answer key</th><th>Score</th></tr></thead><tbody>
+${p.tests.map(t=>{const r=b.resp[t.id]||{};return `<tr><td><b>${t.abbr}</b></td><td>${r.m?esc(r.m):'<span class="mut">blank</span>'}</td><td class="mut">${t.key}</td><td>${btns(b.p+':'+t.id)}</td></tr>`}).join('')}
+<tr><td><b>Next step</b></td><td>${b.next?esc(b.next):'<span class="mut">blank</span>'}</td><td class="mut">${p.nextKey}</td><td>${btns(b.p+':next')}</td></tr></tbody></table></div></div>`}).join('')+'<p class="note" id="scSave">Scores save as you click.</p>';
+}
+function queueScore(){clearTimeout(scTimer);const pid=SC.pid,coder=S.coder,data=JSON.parse(JSON.stringify(SC.scores[coder]));const el=$('#scSave');if(el)el.textContent='Saving…';
+  scTimer=setTimeout(()=>{const l=loc.all()[pid]||SC;l.scores=l.scores||{};l.scores[coder]=data;l.updatedAt=Date.now();loc.put(l);
+    const el2=$('#scSave');if(el2)el2.textContent='Saved.'},400)}
+
+/* ---------- csv ---------- */
+const cq=v=>{const s=String(v??'');return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
+const csvOf=rows=>rows.map(r=>r.map(cq).join(',')).join('\n');
+async function buildCsv(kind){
+  const all=await listAll();
+  if(kind==='responses'){const R=[['pid','pilot','order','position','interface','patient','test','participant_class','key_class','class_correct','participant_attention','key_attention','attention_correct','measures_text','key_measures','interp_c1','interp_c2']];
+    all.forEach(s=>(s.blocks||[]).forEach((b,i)=>{const sc=s.scores||{};PANELS[b.p].tests.forEach(t=>{const r=b.resp[t.id]||{};const k=b.p+':'+t.id;R.push([s.pid,s.pilot?1:0,s.order,i+1,IFN[b.i],b.p,t.abbr,r.c||'',keyCls(t),r.c===keyCls(t)?1:0,r.a?1:0,t.flag?1:0,(!!r.a===!!t.flag)?1:0,r.m||'',t.key,(sc.c1||{})[k]??'',(sc.c2||{})[k]??''])})}));return csvOf(R)}
+  const R=[['pid','pilot','status','order','age','gender','portal_experience','position','interface','patient','minutes','class_acc','attention_acc','flag_hits','flag_total','false_alarms','conf_understood','conf_attention','trust','sus','sus_items','sort_toggles','source_clicks','history_opens','next_step','next_c1','next_c2','interp_c1_mean','pref','order_pref','label_effect','comments','moderator_notes']];
+  all.forEach(s=>(s.blocks||[]).forEach((b,i)=>{const a=autoScore(b),sc=s.scores||{},d=s.demo||{},f=s.final||{},u=b.use||{};const iv=PANELS[b.p].tests.map(t=>(sc.c1||{})[b.p+':'+t.id]).filter(x=>x!=null);
+    R.push([s.pid,s.pilot?1:0,s.status,s.order,d.age,d.gen,d.portal,i+1,IFN[b.i],b.p,f1((b.dur||0)/60,2),f1(a.cls,2),f1(a.att,2),a.hits,a.nflag,a.fa,b.lik?b.lik.u:'',b.lik?b.lik.at:'',b.lik?b.lik.tr:'',b.susScore??'',(b.sus||[]).join(' '),u.sort||0,u.src||0,u.hist||0,b.next||'',(sc.c1||{})[b.p+':next']??'',(sc.c2||{})[b.p+':next']??'',iv.length?f1(mean(iv),2):'',f.pref||'',f.ordp||'',f.lab||'',f.cm||'',f.mn||''])}));
+  return csvOf(R);
+}
+
+/* ---------- events ---------- */
+let tick=null;
+function startClock(){clearInterval(tick);tick=setInterval(()=>{const c=$('#clock');if(!c){clearInterval(tick);return}const s=Math.floor((Date.now()-S.t0)/1000);c.textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')},1000)}
+function curPanel(){return S.view==='demo'?PANELS[S.demo.p]:PANELS[S.sess.blocks[S.bi].p]}
+
+app.addEventListener('click',async e=>{
+  const el=e.target.closest('[data-act]');if(!el)return;const act=el.dataset.act,v=el.dataset.v;
+  if(act==='go'){go(v);return}
+  if(act==='src'){if(S.use)S.use.src++;return}
+  if(act==='hist'){const h=el.nextElementSibling;const open=h.hidden;h.hidden=!open;el.setAttribute('aria-expanded',open);el.textContent=(open?'Hide':'Show')+' past results ('+el.dataset.n+')';if(open&&S.use)S.use.hist++;return}
+  if(act==='sort'){if(S.sort===v)return;S.sort=v;if(S.use)S.use.sort++;$('#iface').innerHTML=dash(curPanel(),S.sort);return}
+  if(act==='demo'){S.demo[el.dataset.k]=v;render();return}
+  if(act==='finishTasks'){const b=S.sess.blocks[S.bi];b.dur=(Date.now()-S.t0)/1000;b.use=S.use;S.use=null;clearInterval(tick);await save(S.sess);S.view='quest';render();window.scrollTo(0,0);return}
+  if(act==='score'){S.scorePid=v;go('score');return}
+  if(act==='coder'){S.coder=v;try{localStorage.setItem('lrs.coder',v)}catch(x){}render();return}
+  if(act==='sc'){const k=el.dataset.k,n=+v;SC.scores[S.coder][k]=n;el.parentElement.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b===el));queueScore();return}
+  if(act==='csv'){const txt=await buildCsv(v);download(`lab-study-${v}-${new Date().toLocaleDateString('en-CA')}.csv`,txt,'text/csv');return}
+  if(act==='backup'){const all=await listAll();download(`lab-study-backup-${new Date().toLocaleDateString('en-CA')}.json`,JSON.stringify(all,null,1),'application/json');return}
+});
+app.addEventListener('change',async e=>{
+  if(e.target.id!=='imp')return;let a=0,u=0,bad=0;
+  for(const f of e.target.files){try{const j=JSON.parse(await f.text());const r=mergeSessions(Array.isArray(j)?j:[j]);a+=r.added;u+=r.updated}catch(x){bad++}}
+  S.view='sessions';render();const m=$('#impMsg');if(m)m.textContent=`Imported: ${a} new session${a===1?'':'s'}, ${u} merged${bad?`, ${bad} file${bad===1?'':'s'} could not be read`:''}.`;
+});
+app.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.id==='med'){$('#medW').hidden=!t.checked;return}
+  if(t.id==='pid'){setOrder();return}
+  if(!t.dataset.r||!S.sess)return;const b=S.sess.blocks[S.bi];
+  if(t.dataset.r==='next'){b.next=t.value;return}
+  const r=b.resp[t.dataset.t]=b.resp[t.dataset.t]||{};
+  if(t.dataset.r==='m')r.m=t.value;if(t.dataset.r==='c')r.c=t.value;if(t.dataset.r==='a')r.a=t.checked;
+});
+app.addEventListener('submit',async e=>{
+  e.preventDefault();const f=e.target;
+  if(f.id==='setupF'){
+    const pid=$('#pid').value.trim().replace(/[^A-Za-z0-9_-]/g,'');const err=$('#setErr');
+    if(!pid){err.textContent='Enter a participant ID such as P01.';return}
+    if(!$('#consent').checked){err.textContent='Confirm consent before starting.';return}
+    const all=await listAll();if(all.some(s=>s.pid===pid)){err.textContent=`${pid} already exists. Use a new ID.`;return}
+    const o=ORDERS.find(x=>x.code===$('#ord').value);
+    S.sess={pid,order:o.code,pilot:$('#pilot').checked||$('#med').checked,demo:{age:$('#age').value,gen:$('#gen').value.trim(),portal:(f.querySelector('[name=portal]:checked')||{}).value||'',med:$('#med').checked},createdAt:Date.now(),status:'in progress',blocks:o.seq.map(([i,p],k)=>({i,p,pos:k+1,resp:{},next:'',dur:0})),final:null,scores:{}};
+    await save(S.sess);startBlock(0);return}
+  if(f.id==='questF'){
+    const g=n=>{const x=f.querySelector(`[name="${n}"]:checked`);return x?+x.value:null};
+    const lik={};LIK.forEach(([k])=>lik[k]=g('l-'+k));const sus=SUS.map((_,i)=>g('s-'+i));
+    if(Object.values(lik).includes(null)||sus.includes(null)){$('#qErr').textContent='Please answer every statement.';return}
+    const b=S.sess.blocks[S.bi];b.lik=lik;b.sus=sus;b.susScore=sus.reduce((t,x,i)=>t+(i%2===0?x-1:5-x),0)*2.5;
+    await save(S.sess);if(S.bi===0)startBlock(1);else{S.view='final';render();window.scrollTo(0,0)}return}
+  if(f.id==='finalF'){
+    const g=n=>(f.querySelector(`[name="${n}"]:checked`)||{}).value||'';
+    S.sess.final={pref:g('pref'),ordp:g('ordp'),lab:g('lab'),cm:$('#cm').value,mn:$('#mn').value};S.sess.status='complete';
+    await save(S.sess);S.view='done';render();window.scrollTo(0,0)}
+});
+function startBlock(i){S.bi=i;S.sort='flag';S.use={sort:0,src:0,hist:0};S.t0=Date.now();S.view='block';render();window.scrollTo(0,0);startClock()}
+document.addEventListener('click',e=>{const b=e.target.closest('#nav [data-act=go]');if(!b)return;
+  if(['block','quest','final'].includes(S.view)&&b.dataset.v!==S.view){const leave=document.getElementById('leaveC');if(!leave){const p=document.createElement('div');p.id='leaveC';p.className='warn';p.style.cssText='position:fixed;left:16px;right:16px;bottom:16px;z-index:9;max-width:560px;margin:auto';p.innerHTML='A session is in progress. Its answers so far are saved, but leaving ends it. <button class="btn sm" id="leaveY">Leave session</button> <button class="btn sm" id="leaveN">Stay</button>';document.body.append(p);p.querySelector('#leaveY').onclick=()=>{p.remove();clearInterval(tick);go(b.dataset.v)};p.querySelector('#leaveN').onclick=()=>p.remove()}return}
+  go(b.dataset.v)});
+
+/* ---------- boot ---------- */
+render();
+window.addEventListener('beforeunload',e=>{if(['block','quest','final'].includes(S.view)){e.preventDefault();e.returnValue=''}});
+}
+</script>
+</body>
+</html>
